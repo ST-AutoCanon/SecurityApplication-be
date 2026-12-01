@@ -68,53 +68,88 @@ export const syncApartmentFlatsFromMembers = async (db, schema) => {
   `;
 
   // 2. Insert flats that do not already exist
-  await db.query(`
-    INSERT INTO ${schemaName}.apartment_flats (
-      apartment_name,
-      block_tower,
-      floor_number,
-      flat_number,
-      bhk_type,
-      area_sqft,
-      ownership_type,
-      occupancy_status,
-      is_active,
-      created_at,
-      updated_at
-    )
-    SELECT
-      mf.apartment_name,
-      mf.block_tower,
-      mf.floor_number,
-      mf.flat_number,
-      NULL::text,
-      NULL::numeric,
-      mf.ownership_type,
-      CASE
-        WHEN mf.has_active_member THEN 'Occupied'
-        ELSE 'Vacant'
-      END,
-      TRUE,
-      NOW(),
-      NOW()
-    FROM (${sourceQuery}) mf
-    WHERE NOT EXISTS (
-      SELECT 1
-      FROM ${schemaName}.apartment_flats f
-      WHERE
-        LOWER(BTRIM(COALESCE(f.apartment_name::text, ''))) =
-        LOWER(BTRIM(COALESCE(mf.apartment_name::text, '')))
+  // 2. Insert flats that do not already exist
+await db.query(`
+  INSERT INTO ${schemaName}.apartment_flats (
+    apartment_name,
+    block_tower,
+    floor_number,
+    flat_number,
+    bhk_type,
+    area_sqft,
+    ownership_type,
+    occupancy_status,
+    is_active,
+    created_at,
+    updated_at
+  )
+  SELECT
+    mf.apartment_name,
+    mf.block_tower,
+    mf.floor_number,
+    mf.flat_number,
+    NULL::text,
+    NULL::numeric,
+    mf.ownership_type,
+    CASE
+      WHEN mf.has_active_member THEN 'Occupied'
+      ELSE 'Vacant'
+    END,
+    TRUE,
+    NOW(),
+    NOW()
+  FROM (${sourceQuery}) mf
+  ON CONFLICT DO NOTHING;
+`);
+//   await db.query(`
+//     INSERT INTO ${schemaName}.apartment_flats (
+//       apartment_name,
+//       block_tower,
+//       floor_number,
+//       flat_number,
+//       bhk_type,
+//       area_sqft,
+//       ownership_type,
+//       occupancy_status,
+//       is_active,
+//       created_at,
+//       updated_at
+//     )
+//     SELECT
+//       mf.apartment_name,
+//       mf.block_tower,
+//       mf.floor_number,
+//       mf.flat_number,
+//       NULL::text,
+//       NULL::numeric,
+//       mf.ownership_type,
+//       CASE
+//         WHEN mf.has_active_member THEN 'Occupied'
+//         ELSE 'Vacant'
+//       END,
+//       TRUE,
+//       NOW(),
+//       NOW()
+//     FROM (${sourceQuery}) mf
+//     WHERE NOT EXISTS (
+//       SELECT 1
+//       FROM ${schemaName}.apartment_flats f
+//       WHERE
+//         LOWER(BTRIM(COALESCE(f.apartment_name::text, ''))) =
+//         LOWER(BTRIM(COALESCE(mf.apartment_name::text, '')))
 
-        AND LOWER(BTRIM(COALESCE(f.block_tower::text, ''))) =
-        LOWER(BTRIM(COALESCE(mf.block_tower::text, '')))
+//         AND LOWER(BTRIM(COALESCE(f.block_tower::text, ''))) =
+//         LOWER(BTRIM(COALESCE(mf.block_tower::text, '')))
 
-        AND LOWER(BTRIM(COALESCE(f.floor_number::text, ''))) =
-        LOWER(BTRIM(COALESCE(mf.floor_number::text, '')))
+//         AND LOWER(BTRIM(COALESCE(f.floor_number::text, ''))) =
+//         LOWER(BTRIM(COALESCE(mf.floor_number::text, '')))
 
-        AND LOWER(BTRIM(COALESCE(f.flat_number::text, ''))) =
-        LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
-    )
-  `);
+//         AND LOWER(BTRIM(COALESCE(f.flat_number::text, ''))) =
+//         LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
+//     )
+//         ON CONFLICT ON CONSTRAINT unique_apartment_flat
+// DO NOTHING;
+//   `);
 
   // 3. Update occupancy only for existing flats.
   // Preserve manually entered BHK, area and ownership details.
