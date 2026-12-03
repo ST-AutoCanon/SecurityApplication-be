@@ -846,6 +846,29 @@ const isAdminUser = (req) => {
 
     client =
       await businessDB.connect();
+      
+
+
+
+
+      const dbInfo = await client.query(`
+    SELECT
+        current_database() AS database_name,
+        current_schema() AS current_schema,
+        to_regclass($1) AS announcements_table
+`, [`${schemaName}.announcements`]);
+
+console.log("[ANNOUNCEMENT DATABASE CHECK]", {
+    organisationId,
+    orgType,
+    schemaName,
+    database: dbInfo.rows[0].database_name,
+    currentSchema: dbInfo.rows[0].current_schema,
+    announcementsTable: dbInfo.rows[0].announcements_table
+});
+
+
+
 
     const announcement =
       await model.createAnnouncement(
