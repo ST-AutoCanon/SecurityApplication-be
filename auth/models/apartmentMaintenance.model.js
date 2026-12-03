@@ -24,6 +24,162 @@ export const query = async (client, schema, sql, values = []) => {
 // Synchronize apartment_member into apartment_flats
 
 
+// export const syncApartmentFlatsFromMembers = async (db, schema) => {
+//   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(schema)) {
+//     throw new Error("Invalid organisation schema");
+//   }
+
+//   const schemaName = `"${schema}"`;
+
+//   // 1. Get unique, complete flats from apartment_member
+//   const sourceQuery = `
+//     SELECT
+//       MAX(NULLIF(BTRIM(am.apartment_name::text), '')) AS apartment_name,
+//       MAX(NULLIF(BTRIM(am.block_tower::text), '')) AS block_tower,
+//       MAX(NULLIF(BTRIM(am.floor_number::text), '')) AS floor_number,
+//       MAX(NULLIF(BTRIM(am.flat_number::text), '')) AS flat_number,
+
+//       CASE
+//         WHEN BOOL_OR(
+//           UPPER(BTRIM(COALESCE(am.ownership_type::text, ''))) = 'OWNER'
+//         ) THEN 'OWNER'
+//         WHEN BOOL_OR(
+//           UPPER(BTRIM(COALESCE(am.ownership_type::text, '')))
+//           IN ('TENANT', 'TEANANT')
+//         ) THEN 'TENANT'
+//         ELSE 'OWNER'
+//       END AS ownership_type,
+
+//       BOOL_OR(am.status IS TRUE) AS has_active_member
+
+//     FROM ${schemaName}.apartment_member am
+
+    
+//       WHERE
+//   NULLIF(BTRIM(am.apartment_name::text), '') IS NOT NULL
+//   AND NULLIF(BTRIM(am.block_tower::text), '') IS NOT NULL
+//   AND NULLIF(BTRIM(am.flat_number::text), '') IS NOT NULL
+
+//     GROUP BY
+//       LOWER(BTRIM(COALESCE(am.apartment_name::text, ''))),
+//       LOWER(BTRIM(COALESCE(am.block_tower::text, ''))),
+//       LOWER(BTRIM(COALESCE(am.floor_number::text, ''))),
+//       LOWER(BTRIM(COALESCE(am.flat_number::text, '')))
+//   `;
+
+//   // 2. Insert flats that do not already exist
+//   // 2. Insert flats that do not already exist
+// await db.query(`
+//   INSERT INTO ${schemaName}.apartment_flats (
+//     apartment_name,
+//     block_tower,
+//     floor_number,
+//     flat_number,
+//     bhk_type,
+//     area_sqft,
+//     ownership_type,
+//     occupancy_status,
+//     is_active,
+//     created_at,
+//     updated_at
+//   )
+//   SELECT
+//     mf.apartment_name,
+//     mf.block_tower,
+//     mf.floor_number,
+//     mf.flat_number,
+//     NULL::text,
+//     NULL::numeric,
+//     mf.ownership_type,
+//     CASE
+//       WHEN mf.has_active_member THEN 'Occupied'
+//       ELSE 'Vacant'
+//     END,
+//     TRUE,
+//     NOW(),
+//     NOW()
+//   FROM (${sourceQuery}) mf
+//   ON CONFLICT DO NOTHING;
+// `);
+// //   await db.query(`
+// //     INSERT INTO ${schemaName}.apartment_flats (
+// //       apartment_name,
+// //       block_tower,
+// //       floor_number,
+// //       flat_number,
+// //       bhk_type,
+// //       area_sqft,
+// //       ownership_type,
+// //       occupancy_status,
+// //       is_active,
+// //       created_at,
+// //       updated_at
+// //     )
+// //     SELECT
+// //       mf.apartment_name,
+// //       mf.block_tower,
+// //       mf.floor_number,
+// //       mf.flat_number,
+// //       NULL::text,
+// //       NULL::numeric,
+// //       mf.ownership_type,
+// //       CASE
+// //         WHEN mf.has_active_member THEN 'Occupied'
+// //         ELSE 'Vacant'
+// //       END,
+// //       TRUE,
+// //       NOW(),
+// //       NOW()
+// //     FROM (${sourceQuery}) mf
+// //     WHERE NOT EXISTS (
+// //       SELECT 1
+// //       FROM ${schemaName}.apartment_flats f
+// //       WHERE
+// //         LOWER(BTRIM(COALESCE(f.apartment_name::text, ''))) =
+// //         LOWER(BTRIM(COALESCE(mf.apartment_name::text, '')))
+
+// //         AND LOWER(BTRIM(COALESCE(f.block_tower::text, ''))) =
+// //         LOWER(BTRIM(COALESCE(mf.block_tower::text, '')))
+
+// //         AND LOWER(BTRIM(COALESCE(f.floor_number::text, ''))) =
+// //         LOWER(BTRIM(COALESCE(mf.floor_number::text, '')))
+
+// //         AND LOWER(BTRIM(COALESCE(f.flat_number::text, ''))) =
+// //         LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
+// //     )
+// //         ON CONFLICT ON CONSTRAINT unique_apartment_flat
+// // DO NOTHING;
+// //   `);
+
+//   // 3. Update occupancy only for existing flats.
+//   // Preserve manually entered BHK, area and ownership details.
+//   await db.query(`
+//     UPDATE ${schemaName}.apartment_flats f
+//     SET
+//       occupancy_status = CASE
+//         WHEN mf.has_active_member THEN 'Occupied'
+//         ELSE 'Vacant'
+//       END,
+//       updated_at = NOW()
+//     FROM (${sourceQuery}) mf
+//     WHERE
+//       LOWER(BTRIM(COALESCE(f.apartment_name::text, ''))) =
+//       LOWER(BTRIM(COALESCE(mf.apartment_name::text, '')))
+
+//       AND LOWER(BTRIM(COALESCE(f.block_tower::text, ''))) =
+//       LOWER(BTRIM(COALESCE(mf.block_tower::text, '')))
+
+//       AND LOWER(BTRIM(COALESCE(f.floor_number::text, ''))) =
+//       LOWER(BTRIM(COALESCE(mf.floor_number::text, '')))
+
+//       AND LOWER(BTRIM(COALESCE(f.flat_number::text, ''))) =
+//       LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
+//   `);
+
+//   return true;
+// };
+
+
 export const syncApartmentFlatsFromMembers = async (db, schema) => {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(schema)) {
     throw new Error("Invalid organisation schema");
@@ -31,7 +187,7 @@ export const syncApartmentFlatsFromMembers = async (db, schema) => {
 
   const schemaName = `"${schema}"`;
 
-  // 1. Get unique, complete flats from apartment_member
+  // Get unique flats from apartment_member.
   const sourceQuery = `
     SELECT
       MAX(NULLIF(BTRIM(am.apartment_name::text), '')) AS apartment_name,
@@ -53,12 +209,10 @@ export const syncApartmentFlatsFromMembers = async (db, schema) => {
       BOOL_OR(am.status IS TRUE) AS has_active_member
 
     FROM ${schemaName}.apartment_member am
-
-    
-      WHERE
-  NULLIF(BTRIM(am.apartment_name::text), '') IS NOT NULL
-  AND NULLIF(BTRIM(am.block_tower::text), '') IS NOT NULL
-  AND NULLIF(BTRIM(am.flat_number::text), '') IS NOT NULL
+    WHERE
+      NULLIF(BTRIM(am.apartment_name::text), '') IS NOT NULL
+      AND NULLIF(BTRIM(am.block_tower::text), '') IS NOT NULL
+      AND NULLIF(BTRIM(am.flat_number::text), '') IS NOT NULL
 
     GROUP BY
       LOWER(BTRIM(COALESCE(am.apartment_name::text, ''))),
@@ -67,99 +221,51 @@ export const syncApartmentFlatsFromMembers = async (db, schema) => {
       LOWER(BTRIM(COALESCE(am.flat_number::text, '')))
   `;
 
-  // 2. Insert flats that do not already exist
-  // 2. Insert flats that do not already exist
-await db.query(`
-  INSERT INTO ${schemaName}.apartment_flats (
-    apartment_name,
-    block_tower,
-    floor_number,
-    flat_number,
-    bhk_type,
-    area_sqft,
-    ownership_type,
-    occupancy_status,
-    is_active,
-    created_at,
-    updated_at
-  )
-  SELECT
-    mf.apartment_name,
-    mf.block_tower,
-    mf.floor_number,
-    mf.flat_number,
-    NULL::text,
-    NULL::numeric,
-    mf.ownership_type,
-    CASE
-      WHEN mf.has_active_member THEN 'Occupied'
-      ELSE 'Vacant'
-    END,
-    TRUE,
-    NOW(),
-    NOW()
-  FROM (${sourceQuery}) mf
-  ON CONFLICT DO NOTHING;
-`);
-//   await db.query(`
-//     INSERT INTO ${schemaName}.apartment_flats (
-//       apartment_name,
-//       block_tower,
-//       floor_number,
-//       flat_number,
-//       bhk_type,
-//       area_sqft,
-//       ownership_type,
-//       occupancy_status,
-//       is_active,
-//       created_at,
-//       updated_at
-//     )
-//     SELECT
-//       mf.apartment_name,
-//       mf.block_tower,
-//       mf.floor_number,
-//       mf.flat_number,
-//       NULL::text,
-//       NULL::numeric,
-//       mf.ownership_type,
-//       CASE
-//         WHEN mf.has_active_member THEN 'Occupied'
-//         ELSE 'Vacant'
-//       END,
-//       TRUE,
-//       NOW(),
-//       NOW()
-//     FROM (${sourceQuery}) mf
-//     WHERE NOT EXISTS (
-//       SELECT 1
-//       FROM ${schemaName}.apartment_flats f
-//       WHERE
-//         LOWER(BTRIM(COALESCE(f.apartment_name::text, ''))) =
-//         LOWER(BTRIM(COALESCE(mf.apartment_name::text, '')))
+  // Step 1: Insert newly discovered flats.
+  await db.query(`
+    INSERT INTO ${schemaName}.apartment_flats (
+      apartment_name,
+      block_tower,
+      floor_number,
+      flat_number,
+      bhk_type,
+      area_sqft,
+      ownership_type,
+      occupancy_status,
+      is_active,
+      created_at,
+      updated_at
+    )
+    SELECT
+      mf.apartment_name,
+      mf.block_tower,
+      mf.floor_number,
+      mf.flat_number,
+      NULL::text,
+      NULL::numeric,
+      mf.ownership_type,
+      CASE
+        WHEN mf.has_active_member THEN 'Occupied'
+        ELSE 'Vacant'
+      END,
+      TRUE,
+      NOW(),
+      NOW()
+    FROM (${sourceQuery}) mf
+    ON CONFLICT DO NOTHING;
+  `);
 
-//         AND LOWER(BTRIM(COALESCE(f.block_tower::text, ''))) =
-//         LOWER(BTRIM(COALESCE(mf.block_tower::text, '')))
-
-//         AND LOWER(BTRIM(COALESCE(f.floor_number::text, ''))) =
-//         LOWER(BTRIM(COALESCE(mf.floor_number::text, '')))
-
-//         AND LOWER(BTRIM(COALESCE(f.flat_number::text, ''))) =
-//         LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
-//     )
-//         ON CONFLICT ON CONSTRAINT unique_apartment_flat
-// DO NOTHING;
-//   `);
-
-  // 3. Update occupancy only for existing flats.
-  // Preserve manually entered BHK, area and ownership details.
+  // Step 2: Update existing flats and reactivate them if they exist
+  // in apartment_member again. Preserve manually entered BHK and area.
   await db.query(`
     UPDATE ${schemaName}.apartment_flats f
     SET
+      ownership_type = mf.ownership_type,
       occupancy_status = CASE
         WHEN mf.has_active_member THEN 'Occupied'
         ELSE 'Vacant'
       END,
+      is_active = TRUE,
       updated_at = NOW()
     FROM (${sourceQuery}) mf
     WHERE
@@ -176,9 +282,34 @@ await db.query(`
       LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
   `);
 
+  // Step 3: Deactivate flats that no longer exist in apartment_member.
+  // Do not physically delete them: maintenance bills may reference their IDs.
+  await db.query(`
+    UPDATE ${schemaName}.apartment_flats f
+    SET
+      is_active = FALSE,
+      updated_at = NOW()
+    WHERE f.is_active = TRUE
+      AND NOT EXISTS (
+        SELECT 1
+        FROM (${sourceQuery}) mf
+        WHERE
+          LOWER(BTRIM(COALESCE(f.apartment_name::text, ''))) =
+          LOWER(BTRIM(COALESCE(mf.apartment_name::text, '')))
+
+          AND LOWER(BTRIM(COALESCE(f.block_tower::text, ''))) =
+          LOWER(BTRIM(COALESCE(mf.block_tower::text, '')))
+
+          AND LOWER(BTRIM(COALESCE(f.floor_number::text, ''))) =
+          LOWER(BTRIM(COALESCE(mf.floor_number::text, '')))
+
+          AND LOWER(BTRIM(COALESCE(f.flat_number::text, ''))) =
+          LOWER(BTRIM(COALESCE(mf.flat_number::text, '')))
+      )
+  `);
+
   return true;
 };
-
 
 // Fetch flats for maintenance preview
 export const getFlats = async (db, schema) => {
