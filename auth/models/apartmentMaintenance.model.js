@@ -635,7 +635,58 @@ export const saveBhkRate = async (client, schema, data) => {
   return result.rows[0];
 };
 
+export const replaceBhkRates = async (
+  client,
+  schema,
+  bhkRates = []
+) => {
+  if (!Array.isArray(bhkRates)) {
+    throw new Error("BHK rates must be an array");
+  }
 
+  // Validate before deleting existing records.
+  const normalizedRates = bhkRates.map((rate, index) => {
+    const bhkType = String(rate.bhk_type || "").trim();
+    const amount = Number(rate.amount ?? rate.monthly_amount);
+
+    if (!bhkType) {
+      throw new Error(`BHK type is required in row ${index + 1}`);
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error(`Invalid monthly amount in BHK row ${index + 1}`);
+    }
+
+    return { bhk_type: bhkType, amount };
+  });
+
+  // Prevent duplicate BHK types in the submitted configuration.
+  const types = normalizedRates.map(rate => rate.bhk_type.toLowerCase());
+
+  if (new Set(types).size !== types.length) {
+    throw new Error("Duplicate BHK types are not allowed");
+  }
+
+  // Replace old configuration with exactly what the UI submitted.
+  await query(client, schema, `
+    DELETE FROM {{schema}}.apartment_maintenance_bhk_rates
+  `);
+
+  const savedRows = [];
+
+  for (const rate of normalizedRates) {
+    const result = await query(client, schema, `
+      INSERT INTO {{schema}}.apartment_maintenance_bhk_rates
+        (bhk_type, amount)
+      VALUES ($1, $2)
+      RETURNING *
+    `, [rate.bhk_type, rate.amount]);
+
+    savedRows.push(result.rows[0]);
+  }
+
+  return savedRows;
+};
 export const deleteBhkRate = async (client, schema, id) => {
   const result = await query(
     client,
