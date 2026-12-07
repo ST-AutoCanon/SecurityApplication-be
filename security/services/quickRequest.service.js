@@ -2048,6 +2048,7 @@ import masterAuthDB from "../../config/masterAuthDB.js";
 import { getDB } from "../../config/dbFactory.js";
 import { getOrganisationById } from "../../auth/models/organisation.model.js";
 import * as model from "../models/quickRequest.model.js";
+import { ensureQuickRequestTables } from "../../utils/ensureQuickRequestTables.js";
 
 // ============================================================
 // GET ORGANISATION DATABASE
@@ -2064,6 +2065,8 @@ const getOrganisationDB = async (organisationId) => {
   if (!db) {
     return { success: false, message: "Organisation database not found" };
   }
+
+  await ensureQuickRequestTables(db, org.schema_name);
 
   return {
     success: true,
