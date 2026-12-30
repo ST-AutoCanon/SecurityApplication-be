@@ -605,6 +605,39 @@ await db.query(`
     )
   `);
 
+
+  // Individual maintenance payment records
+await db.query(`
+  CREATE TABLE IF NOT EXISTS "${schema}".apartment_maintenance_payments (
+    id BIGSERIAL PRIMARY KEY,
+
+    bill_id BIGINT NOT NULL
+      REFERENCES "${schema}".apartment_maintenance_bills(id)
+      ON DELETE RESTRICT,
+
+    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+
+    payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+
+    payment_method VARCHAR(30),
+
+    transaction_reference VARCHAR(150),
+
+    remarks TEXT,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+
+await db.query(`
+  CREATE INDEX IF NOT EXISTS idx_maintenance_payments_bill
+  ON "${schema}".apartment_maintenance_payments (bill_id)
+`);
+
+await db.query(`
+  CREATE INDEX IF NOT EXISTS idx_maintenance_payments_date
+  ON "${schema}".apartment_maintenance_payments (payment_date)
+`);
   await db.query(`
     CREATE INDEX IF NOT EXISTS idx_maintenance_bills_month
     ON ${s}.apartment_maintenance_bills (bill_month)
@@ -615,6 +648,43 @@ await db.query(`
     ON ${s}.apartment_maintenance_bills (status)
   `);
 
+
+    // ==========================================
+  // MAINTENANCE PAYMENT TRANSACTIONS
+  // ==========================================
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS "${schema}".apartment_maintenance_payments (
+      id BIGSERIAL PRIMARY KEY,
+
+      bill_id BIGINT NOT NULL
+        REFERENCES "${schema}".apartment_maintenance_bills(id)
+        ON DELETE RESTRICT,
+
+      amount NUMERIC(12,2) NOT NULL
+        CHECK (amount > 0),
+
+      payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+
+      payment_method VARCHAR(30) NOT NULL DEFAULT 'CASH',
+
+      transaction_reference VARCHAR(150),
+
+      remarks TEXT,
+
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_maintenance_payments_bill
+    ON "${schema}".apartment_maintenance_payments (bill_id)
+  `);
+
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_maintenance_payments_date
+    ON "${schema}".apartment_maintenance_payments (payment_date)
+  `);
   await db.query(`
   ALTER TABLE ${s}.apartment_maintenance_late_rules
   ADD COLUMN IF NOT EXISTS delay_from_days INTEGER NOT NULL DEFAULT 1,
