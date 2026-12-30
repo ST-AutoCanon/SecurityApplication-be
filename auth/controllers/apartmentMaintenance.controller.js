@@ -542,3 +542,19 @@ export const getBills = handle((orgId, req) =>
     req.query.month
   )
 );
+export const getMaintenanceHistory = handle((orgId, req) =>
+  Service.getMaintenanceHistoryService(
+    orgId,
+    req.params.flatId,
+    req.query.month
+  )
+);
+
+export const recordMaintenancePayment = handle(
+  (orgId, req) =>
+    Service.recordMaintenancePaymentService(
+      orgId,
+      req.body
+    ),
+  201
+);

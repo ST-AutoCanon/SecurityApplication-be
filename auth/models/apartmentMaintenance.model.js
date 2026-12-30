@@ -473,17 +473,34 @@ export const deleteFlat = async (client, schema, id) => {
 
 // ---------------- BASE SETTINGS ----------------
 
-export const getMaintenanceSettings = async (client, schema) => {
+// export const getMaintenanceSettings = async (client, schema) => {
+//   const result = await query(client, schema, `
+//     SELECT *
+//     FROM {{schema}}.apartment_maintenance_settings
+//     WHERE is_active = TRUE
+//     ORDER BY id DESC
+//     LIMIT 1
+//   `);
+//   return result.rows[0] || null;
+// };
+
+
+
+export const getMaintenanceSettings = async (
+  client,
+  schema,
+  billingMonth
+) => {
   const result = await query(client, schema, `
     SELECT *
     FROM {{schema}}.apartment_maintenance_settings
-    WHERE is_active = TRUE
-    ORDER BY id DESC
+    WHERE effective_from <= $1::date
+    ORDER BY effective_from DESC, id DESC
     LIMIT 1
-  `);
+  `, [billingMonth]);
+
   return result.rows[0] || null;
 };
-
 // export const saveMaintenanceSettings = async (client, schema, data) => {
 //   await query(client, schema, `
 //     UPDATE {{schema}}.apartment_maintenance_settings
@@ -1340,8 +1357,15 @@ export const insertBill = async (client, schema, bill) => {
       total_amount = EXCLUDED.total_amount,
       due_date = EXCLUDED.due_date,
       updated_at = CURRENT_TIMESTAMP
-    WHERE {{schema}}.apartment_maintenance_bills.status = 'PENDING'
-    RETURNING *
+WHERE {{schema}}.apartment_maintenance_bills.status = 'PENDING'
+  AND {{schema}}.apartment_maintenance_bills.paid_amount = 0
+  AND NOT EXISTS (
+    SELECT 1
+    FROM {{schema}}.apartment_maintenance_payments p
+    WHERE p.bill_id =
+      {{schema}}.apartment_maintenance_bills.id
+  )
+      RETURNING *
   `, [
     bill.flat_id,
     bill.bill_month,
@@ -1352,5 +1376,286 @@ export const insertBill = async (client, schema, bill) => {
     bill.total_amount,
     bill.due_date
   ]);
+  return result.rows[0] || null;
+};
+
+
+// ---------------- PAYMENT HISTORY ----------------
+
+// export const getBillHistory = async (
+//   client,
+//   schema,
+//   flatId,
+//   month
+// ) => {
+//   const billResult = await query(
+//     client,
+//     schema,
+//     `
+//       SELECT
+//         b.*,
+//         f.apartment_name,
+//         f.block_tower,
+//         f.floor_number,
+//         f.flat_number,
+//         f.bhk_type,
+//         f.area_sqft
+//       FROM {{schema}}.apartment_maintenance_bills b
+//       JOIN {{schema}}.apartment_flats f
+//         ON f.id = b.flat_id
+//       WHERE b.flat_id = $1
+//         AND b.bill_month = $2::date
+//       LIMIT 1
+//     `,
+//     [flatId, month]
+//   );
+
+//   const bill = billResult.rows[0] || null;
+
+//   if (!bill) {
+//     return {
+//       bill: null,
+//       payments: []
+//     };
+//   }
+
+//   const paymentResult = await query(
+//     client,
+//     schema,
+//     `
+//       SELECT *
+//       FROM {{schema}}.apartment_maintenance_payments
+//       WHERE bill_id = $1
+//       ORDER BY payment_date DESC, id DESC
+//     `,
+//     [bill.id]
+//   );
+
+//   return {
+//     bill,
+//     payments: paymentResult.rows
+//   };
+// };
+export const getBillHistory = async (
+  client,
+  schema,
+  flatId,
+  billMonth
+) => {
+  const result = await query(
+    client,
+    schema,
+    `
+      SELECT
+        b.*,
+        f.apartment_name,
+        f.block_tower,
+        f.flat_number
+      FROM {{schema}}.apartment_maintenance_bills b
+      JOIN {{schema}}.apartment_flats f
+        ON f.id = b.flat_id
+      WHERE b.flat_id = $1
+        AND b.bill_month = $2::date
+      LIMIT 1
+    `,
+    [flatId, billMonth]
+  );
+
+  const bill = result.rows[0] || null;
+
+  if (!bill) {
+    return {
+      bill: null,
+      payments: []
+    };
+  }
+
+  const paymentResult = await query(
+    client,
+    schema,
+    `
+      SELECT *
+      FROM {{schema}}.apartment_maintenance_payments
+      WHERE bill_id = $1
+      ORDER BY payment_date DESC, id DESC
+    `,
+    [bill.id]
+  );
+
+  return {
+    bill,
+    payments: paymentResult.rows
+  };
+};
+
+// ---------------- RECORD PAYMENT ----------------
+
+export const getBillForUpdate = async (
+  client,
+  schema,
+  billId
+) => {
+  const result = await query(
+    client,
+    schema,
+    `
+      SELECT *
+      FROM {{schema}}.apartment_maintenance_bills
+      WHERE id = $1
+      FOR UPDATE
+    `,
+    [billId]
+  );
+
+  return result.rows[0] || null;
+};
+
+
+
+// ---------------- MAINTENANCE PAYMENT HISTORY ----------------
+
+
+
+export const getMaintenanceHistory = async (
+  client,
+  schema,
+  flatId,
+  month
+) => {
+  const result = await query(
+    client,
+    schema,
+    `
+      SELECT
+        b.id AS bill_id,
+        b.flat_id,
+        b.bill_month,
+        b.base_amount,
+        b.floor_charge,
+        b.special_charges,
+        b.late_fee,
+        b.total_amount,
+        b.paid_amount,
+        GREATEST(b.total_amount - b.paid_amount, 0) AS pending_amount,
+        b.due_date,
+        b.status,
+        f.apartment_name,
+        f.block_tower,
+        f.flat_number,
+        f.floor_number,
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', p.id,
+              'amount', p.amount,
+              'payment_date', p.payment_date,
+              'payment_method', p.payment_method,
+              'transaction_reference', p.transaction_reference,
+              'remarks', p.remarks,
+              'created_at', p.created_at
+            )
+            ORDER BY p.payment_date DESC, p.id DESC
+          ) FILTER (WHERE p.id IS NOT NULL),
+          '[]'::json
+        ) AS payments
+      FROM {{schema}}.apartment_maintenance_bills b
+      JOIN {{schema}}.apartment_flats f
+        ON f.id = b.flat_id
+      LEFT JOIN {{schema}}.apartment_maintenance_payments p
+        ON p.bill_id = b.id
+      WHERE b.flat_id = $1
+        AND b.bill_month = $2::date
+      GROUP BY b.id, f.id
+      LIMIT 1
+    `,
+    [flatId, month]
+  );
+
+  return result.rows[0] || null;
+};
+
+export const getBillForPayment = async (
+  client,
+  schema,
+  billId
+) => {
+  const result = await query(
+    client,
+    schema,
+    `
+      SELECT *
+      FROM {{schema}}.apartment_maintenance_bills
+      WHERE id = $1
+      FOR UPDATE
+    `,
+    [billId]
+  );
+
+  return result.rows[0] || null;
+};
+
+export const insertMaintenancePayment = async (
+  client,
+  schema,
+  payment
+) => {
+  const result = await query(
+    client,
+    schema,
+    `
+      INSERT INTO {{schema}}.apartment_maintenance_payments (
+        bill_id,
+        amount,
+        payment_date,
+        payment_method,
+        transaction_reference,
+        remarks
+      )
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING *
+    `,
+    [
+      payment.bill_id,
+      payment.amount,
+      payment.payment_date,
+      payment.payment_method,
+      payment.transaction_reference || null,
+      payment.remarks || null
+    ]
+  );
+
+  return result.rows[0];
+};
+
+export const updateBillPaymentSummary = async (
+  client,
+  schema,
+  billId,
+  paidAmount
+) => {
+  const result = await query(
+    client,
+    schema,
+    `
+      UPDATE {{schema}}.apartment_maintenance_bills
+      SET
+        paid_amount = $2,
+        paid_at = CASE
+          WHEN $2 >= total_amount THEN CURRENT_TIMESTAMP
+          ELSE paid_at
+        END,
+        status = CASE
+          WHEN $2 >= total_amount THEN 'PAID'
+          WHEN $2 > 0 THEN 'PARTIAL'
+          WHEN due_date < CURRENT_DATE THEN 'OVERDUE'
+          ELSE 'PENDING'
+        END,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+      RETURNING *
+    `,
+    [billId, paidAmount]
+  );
+
   return result.rows[0] || null;
 };

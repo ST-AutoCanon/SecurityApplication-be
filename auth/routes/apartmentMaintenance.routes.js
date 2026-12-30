@@ -219,4 +219,14 @@ router.put("/late-rules", Controller.replaceLateRules);
 router.get("/preview", Controller.previewMaintenance);
 router.post("/generate-bills", Controller.generateBills);
 router.get("/bills", Controller.getBills);
+
+router.get(
+  "/flats/:flatId/history",
+  Controller.getMaintenanceHistory
+);
+
+router.post(
+  "/payments",
+  Controller.recordMaintenancePayment
+);
 export default router;
